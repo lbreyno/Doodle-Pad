@@ -27,18 +27,22 @@ export const GalleryModal: React.FC<GalleryModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#2C251F]/55 backdrop-blur-xs p-4"
+      className="fixed-full z-50 flex items-center justify-center p-4"
+      style={{backgroundColor: 'rgba(44, 37, 31, 0.55)'}}
       role="dialog"
       aria-label="My Art Gallery"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-4xl rounded-3xl bg-[#FFFDF8] border border-[#E6DEC8] shadow-2xl p-5 sm:p-6 max-h-[88dvh] flex flex-col"
+        className="w-full max-w-4xl rounded-3xl bg-[#FFFDF8] border border-[#E6DEC8] shadow-2xl p-5 sm:p-6 flex flex-col"
+        style={{
+          maxHeight: '88vh',
+          animation: 'drawerSlideUp 200ms cubic-bezier(0.16, 1, 0.3, 1)',
+        }}
         onClick={(e) => e.stopPropagation()}
-        style={{animation: 'drawerSlideUp 200ms cubic-bezier(0.16, 1, 0.3, 1)'}}
       >
-        <div className="flex items-center justify-between gap-3 mb-4">
-          <div>
+        <div className="flex items-center justify-between mb-4">
+          <div className="mr-3">
             <h2 className="font-display font-bold text-2xl text-[#3C352E]">
               My Art Gallery
             </h2>
@@ -49,11 +53,11 @@ export const GalleryModal: React.FC<GalleryModalProps> = ({
             </p>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center h-space-2">
             {!isInstalled && isInstallable && (
               <button
                 onClick={install}
-                className="tactile-btn min-h-[44px] px-4 rounded-2xl bg-[#3B82F6] hover:bg-[#2563EB] text-white font-display font-semibold text-sm flex items-center gap-2 cursor-pointer whitespace-nowrap"
+                className="tactile-btn min-h-[44px] px-4 rounded-2xl bg-[#3B82F6] hover:bg-[#2563EB] text-white font-display font-semibold text-sm flex items-center h-space-2 cursor-pointer whitespace-nowrap"
               >
                 <Plus className="w-4 h-4" />
                 <span>Add to iPad</span>
@@ -62,7 +66,7 @@ export const GalleryModal: React.FC<GalleryModalProps> = ({
             {!isInstalled && !isInstallable && isIOS && (
               <button
                 onClick={() => setShowIOSGuide((v) => !v)}
-                className="tactile-btn min-h-[44px] px-4 rounded-2xl bg-[#EFF6FF] border border-[#BFDBFE] text-[#1D4ED8] font-display font-semibold text-sm flex items-center gap-2 cursor-pointer whitespace-nowrap"
+                className="tactile-btn min-h-[44px] px-4 rounded-2xl bg-[#EFF6FF] border border-[#BFDBFE] text-[#1D4ED8] font-display font-semibold text-sm flex items-center h-space-2 cursor-pointer whitespace-nowrap"
               >
                 <Share className="w-4 h-4" />
                 <span>Add to Home</span>
@@ -102,25 +106,26 @@ export const GalleryModal: React.FC<GalleryModalProps> = ({
             </p>
           </div>
         ) : (
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-4 overflow-y-auto no-scrollbar pb-2">
+          <div className="gallery-grid overflow-y-auto no-scrollbar pb-2">
             {artworks.map((item) => (
               <div
                 key={item.id}
-                className="group rounded-2xl bg-[#FFFFFF] border border-[#E6DEC8] p-2.5 shadow-sm flex flex-col gap-2"
+                className="group rounded-2xl bg-[#FFFFFF] border border-[#E6DEC8] p-2.5 shadow-sm flex flex-col"
               >
                 <button
                   onClick={() => onLoadArtwork(item)}
-                  className="aspect-[4/3] w-full rounded-xl overflow-hidden bg-[#F5F1E8] cursor-pointer"
+                  className="w-full rounded-xl overflow-hidden bg-[#F5F1E8] cursor-pointer mb-2"
+                  style={{height: '132px'}}
                   aria-label={`Open ${item.title}`}
                 >
                   <img
                     src={item.thumbUrl || item.dataUrl}
                     alt={item.title}
-                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-150"
+                    className="w-full h-full object-cover"
                   />
                 </button>
-                <div className="flex items-center justify-between gap-2 px-1">
-                  <div className="min-w-0">
+                <div className="flex items-center justify-between px-1">
+                  <div className="min-w-0 mr-2">
                     <div className="font-display font-semibold text-sm text-[#3C352E] truncate">
                       {item.title}
                     </div>
@@ -131,7 +136,7 @@ export const GalleryModal: React.FC<GalleryModalProps> = ({
                       })}
                     </div>
                   </div>
-                  <div className="flex items-center gap-1 shrink-0">
+                  <div className="flex items-center h-space-1 shrink-0">
                     <button
                       onClick={() => onSaveArtwork(item)}
                       aria-label="Save to photos"

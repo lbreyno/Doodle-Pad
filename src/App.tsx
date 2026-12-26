@@ -58,7 +58,7 @@ const TOOL_LIST: Array<{id: ToolId; label: string}> = [
   {id: 'eraser', label: 'Eraser'},
 ];
 
-const MAX_HISTORY = 24;
+const MAX_HISTORY = 20;
 
 function loadImage(src: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
@@ -110,7 +110,7 @@ export default function App() {
   const paintCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const customColorInputRef = useRef<HTMLInputElement | null>(null);
 
-  // Live refs for smooth 60fps pointer drawing
+  // Live refs for smooth 60fps drawing across Touch, Mouse, and Pointer events
   const isDrawingRef = useRef(false);
   const activePointerIdRef = useRef<number | null>(null);
   const lastPointRef = useRef<DrawPoint | null>(null);
@@ -119,26 +119,35 @@ export default function App() {
   const colorRef = useRef(color);
   const sizeRef = useRef(BRUSH_SIZES[sizeId].px);
   const symmetryRef = useRef(symmetry);
+  const stickerDrawerOpenRef = useRef(stickerDrawerOpen);
+  const paperDrawerOpenRef = useRef(paperDrawerOpen);
+  const activeStickerRef = useRef(activeSticker);
+  const activeColoringPageRef = useRef(COLORING_PAGES[0]);
 
-  // Undo / Redo image data stacks (stored as lightweight data URLs)
   const historyRef = useRef<string[]>([]);
   const redoRef = useRef<string[]>([]);
 
   useEffect(() => {
     toolRef.current = tool;
   }, [tool]);
-
   useEffect(() => {
     colorRef.current = color;
   }, [color]);
-
   useEffect(() => {
     sizeRef.current = BRUSH_SIZES[sizeId].px;
   }, [sizeId]);
-
   useEffect(() => {
     symmetryRef.current = symmetry;
   }, [symmetry]);
+  useEffect(() => {
+    stickerDrawerOpenRef.current = stickerDrawerOpen;
+  }, [stickerDrawerOpen]);
+  useEffect(() => {
+    paperDrawerOpenRef.current = paperDrawerOpen;
+  }, [paperDrawerOpen]);
+  useEffect(() => {
+    activeStickerRef.current = activeSticker;
+  }, [activeSticker]);
 
   useEffect(() => {
     soundEngine.setEnabled(soundOn);
@@ -156,13 +165,30 @@ export default function App() {
     PAPER_OPTIONS.find((p) => p.id === paperId) || PAPER_OPTIONS[0];
   const activeColoringPage =
     COLORING_PAGES.find((c) => c.id === coloringPageId) || COLORING_PAGES[0];
+  activeColoringPageRef.current = activeColoringPage;
 
-  // Load saved Fridge Gallery items once on mount
+  // Set exact --app-height for Safari 12.1 (no 100dvh support)
+  useEffect(() => {
+    const updateAppHeight = () => {
+      document.documentElement.style.setProperty(
+        '--app-height',
+        `${window.innerHeight}px`
+      );
+    };
+    updateAppHeight();
+    window.addEventListener('resize', updateAppHeight);
+    window.addEventListener('orientationchange', updateAppHeight);
+    return () => {
+      window.removeEventListener('resize', updateAppHeight);
+      window.removeEventListener('orientationchange', updateAppHeight);
+    };
+  }, []);
+
+  // Load saved Art Gallery items once on mount
   useEffect(() => {
     listArtworks().then(setArtworks);
   }, []);
 
-  // Re-render tactile paper background whenever paper changes or resizes
   const redrawPaper = useCallback(() => {
     const canvas = paperCanvasRef.current;
     if (!canvas) return;
@@ -171,7 +197,6 @@ export default function App() {
     drawPaperBackground(ctx, canvas.width, canvas.height, activePaper);
   }, [activePaper]);
 
-  // Push current paint canvas snapshot onto Undo history
   const pushHistorySnapshot = useCallback(() => {
     const paint = paintCanvasRef.current;
     if (!paint) return;
@@ -191,7 +216,7 @@ export default function App() {
     }
   }, []);
 
-  // Size both canvases crisply while preserving existing artwork across rotation / resize
+  // Size both canvases crisply with Safari 12.1 safe ResizeObserver fallback
   useEffect(() => {
     const stage = stageRef.current;
     const paper = paperCanvasRef.current;
@@ -208,14 +233,13 @@ export default function App() {
 
       if (paper.width === nextW && paper.height === nextH) return;
 
-      // Save existing paint pixels before resizing
       let backup: HTMLCanvasElement | null = null;
       if (paint.width > 0 && paint.height > 0 && historyRef.current.length > 0) {
         backup = document.createElement('canvas');
         backup.width = paint.width;
         backup.height = paint.height;
         const bctx = backup.getContext('2d');
-        bctx?.drawImage(paint, 0, 0);
+        if (bctx) bctx.drawImage(paint, 0, 0);
       }
 
       paper.width = nextW;
@@ -239,9 +263,26 @@ export default function App() {
     };
 
     resizeCanvases();
-    const ro = new ResizeObserver(resizeCanvases);
-    ro.observe(stage);
-    return () => ro.disconnect();
+    const timer = setTimeout(resizeCanvases, 120);
+
+    let ro: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== 'undefined') {
+      ro = new ResizeObserver(resizeCanvases);
+      ro.observe(stage);
+    }
+
+    const onWinResize = () => {
+      setTimeout(resizeCanvases, 60);
+    };
+    window.addEventListener('resize', onWinResize);
+    window.addEventListener('orientationchange', onWinResize);
+
+    return () => {
+      clearTimeout(timer);
+      if (ro) ro.disconnect();
+      window.removeEventListener('resize', onWinResize);
+      window.removeEventListener('orientationchange', onWinResize);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -258,7 +299,6 @@ export default function App() {
     []
   );
 
-  // Restore snapshot onto paint layer
   const restoreSnapshot = useCallback((dataUrl: string) => {
     const paint = paintCanvasRef.current;
     if (!paint) return;
@@ -270,13 +310,14 @@ export default function App() {
     });
   }, []);
 
-  // Commit the active floating sticker permanently onto the paint canvas
+  // Stamp the active floating sticker permanently onto the paint canvas
   const stampActiveSticker = useCallback(
     async (withCelebration = true): Promise<void> => {
-      if (!activeSticker) return;
+      const current = activeStickerRef.current;
+      if (!current) return;
       const paint = paintCanvasRef.current;
       const stage = stageRef.current;
-      const def = getStickerById(activeSticker.stickerId);
+      const def = getStickerById(current.stickerId);
       if (!paint || !stage || !def) {
         setActiveSticker(null);
         return;
@@ -290,17 +331,17 @@ export default function App() {
       const dprY = paint.height / Math.max(1, stageRect.height);
 
       const svgStr = getStickerSvgString(def, true);
-      const url = `data:image/svg+xml;utf8,${encodeURIComponent(svgStr)}`;
+      const url = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svgStr)}`;
       try {
         const img = await loadImage(url);
-        const cx = activeSticker.x * paint.width;
-        const cy = activeSticker.y * paint.height;
-        const drawSize = activeSticker.size * ((dprX + dprY) / 2);
+        const cx = current.x * paint.width;
+        const cy = current.y * paint.height;
+        const drawSize = current.size * ((dprX + dprY) / 2);
 
         ctx.save();
         ctx.translate(cx, cy);
-        ctx.rotate((activeSticker.rotation * Math.PI) / 180);
-        if (activeSticker.flipX) ctx.scale(-1, 1);
+        ctx.rotate((current.rotation * Math.PI) / 180);
+        if (current.flipX) ctx.scale(-1, 1);
         ctx.drawImage(img, -drawSize / 2, -drawSize / 2, drawSize, drawSize);
         ctx.restore();
 
@@ -308,8 +349,8 @@ export default function App() {
         if (withCelebration) {
           soundEngine.playStamp();
           fireConfetti('small', {
-            x: stageRect.left + activeSticker.x * stageRect.width,
-            y: stageRect.top + activeSticker.y * stageRect.height,
+            x: stageRect.left + current.x * stageRect.width,
+            y: stageRect.top + current.y * stageRect.height,
           });
         }
       } catch {
@@ -317,164 +358,287 @@ export default function App() {
       }
       setActiveSticker(null);
     },
-    [activeSticker, pushHistorySnapshot, fireConfetti]
+    [pushHistorySnapshot, fireConfetti]
   );
 
-  // Convert pointer event to paint canvas coordinates
-  const getCanvasPoint = (e: React.PointerEvent<HTMLCanvasElement>): DrawPoint => {
-    const canvas = paintCanvasRef.current!;
-    const rect = canvas.getBoundingClientRect();
-    const scaleX = canvas.width / Math.max(1, rect.width);
-    const scaleY = canvas.height / Math.max(1, rect.height);
-    return {
-      x: (e.clientX - rect.left) * scaleX,
-      y: (e.clientY - rect.top) * scaleY,
-      pressure: e.pointerType === 'pen' && e.pressure > 0 ? e.pressure : 0.78,
-    };
-  };
+  // Unified low-level drawing pipeline used by BOTH PointerEvents (iOS 13+) and Touch/Mouse events (iPadOS 12.5.8!)
+  const startDrawAt = useCallback(
+    async (clientX: number, clientY: number, pressure = 0.78) => {
+      soundEngine.unlock();
+      if (stickerDrawerOpenRef.current) setStickerDrawerOpen(false);
+      if (paperDrawerOpenRef.current) setPaperDrawerOpen(false);
 
-  const handleCanvasPointerDown = async (
-    e: React.PointerEvent<HTMLCanvasElement>
-  ) => {
-    soundEngine.unlock();
-    // Close drawers when kid touches paper to draw
-    if (stickerDrawerOpen) setStickerDrawerOpen(false);
-    if (paperDrawerOpen) setPaperDrawerOpen(false);
+      if (activeStickerRef.current) {
+        await stampActiveSticker(true);
+        return false;
+      }
 
-    // If a sticker is floating, touching canvas stamps it down first
-    if (activeSticker) {
-      await stampActiveSticker(true);
-      return;
-    }
+      const canvas = paintCanvasRef.current;
+      if (!canvas) return false;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return false;
 
-    // Ignore secondary touches while already drawing
-    if (isDrawingRef.current) return;
+      const rect = canvas.getBoundingClientRect();
+      const scaleX = canvas.width / Math.max(1, rect.width);
+      const scaleY = canvas.height / Math.max(1, rect.height);
+      const pt: DrawPoint = {
+        x: (clientX - rect.left) * scaleX,
+        y: (clientY - rect.top) * scaleY,
+        pressure,
+      };
 
-    const canvas = paintCanvasRef.current;
-    if (!canvas) return;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
+      const currentTool = toolRef.current;
 
-    const pt = getCanvasPoint(e);
-    const currentTool = toolRef.current;
-
-    if (currentTool === 'bucket') {
-      soundEngine.playSplash();
-      let barrierData: Uint8ClampedArray | undefined;
-      if (activeColoringPage.id !== 'none') {
-        try {
-          const lineUrl = getColoringPageSvgUrl(activeColoringPage, '#000000');
-          const lineImg = await loadImage(lineUrl);
-          const maskCanvas = document.createElement('canvas');
-          maskCanvas.width = canvas.width;
-          maskCanvas.height = canvas.height;
-          const mctx = maskCanvas.getContext('2d');
-          if (mctx) {
-            const availW = canvas.width * 0.94;
-            const availH = canvas.height * 0.94;
-            const scale = Math.min(availW / 800, availH / 600);
-            const dw = 800 * scale;
-            const dh = 600 * scale;
-            mctx.drawImage(
-              lineImg,
-              (canvas.width - dw) / 2,
-              (canvas.height - dh) / 2,
-              dw,
-              dh
-            );
-            barrierData = mctx.getImageData(
-              0,
-              0,
-              canvas.width,
-              canvas.height
-            ).data;
+      if (currentTool === 'bucket') {
+        soundEngine.playSplash();
+        let barrierData: Uint8ClampedArray | undefined;
+        const page = activeColoringPageRef.current;
+        if (page.id !== 'none') {
+          try {
+            const lineUrl = getColoringPageSvgUrl(page, '#000000');
+            const lineImg = await loadImage(lineUrl);
+            const maskCanvas = document.createElement('canvas');
+            maskCanvas.width = canvas.width;
+            maskCanvas.height = canvas.height;
+            const mctx = maskCanvas.getContext('2d');
+            if (mctx) {
+              const availW = canvas.width * 0.94;
+              const availH = canvas.height * 0.94;
+              const scale = Math.min(availW / 800, availH / 600);
+              const dw = 800 * scale;
+              const dh = 600 * scale;
+              mctx.drawImage(
+                lineImg,
+                (canvas.width - dw) / 2,
+                (canvas.height - dh) / 2,
+                dw,
+                dh
+              );
+              barrierData = mctx.getImageData(
+                0,
+                0,
+                canvas.width,
+                canvas.height
+              ).data;
+            }
+          } catch {
+            // proceed without mask
           }
-        } catch {
-          // proceed without mask
         }
+        const fillDone = floodFillCanvas(
+          ctx,
+          pt.x,
+          pt.y,
+          colorRef.current,
+          42,
+          barrierData
+        );
+        if (fillDone) {
+          pushHistorySnapshot();
+        }
+        return false;
       }
-      const fillDone = floodFillCanvas(
+
+      isDrawingRef.current = true;
+      lastPointRef.current = pt;
+      soundEngine.startStroke(currentTool);
+
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      rainbowHueRef.current = drawBrushSegment(
         ctx,
-        pt.x,
-        pt.y,
-        colorRef.current,
-        42,
-        barrierData
+        pt,
+        {x: pt.x + 0.1, y: pt.y + 0.1, pressure: pt.pressure},
+        canvas.width,
+        canvas.height,
+        {
+          tool: currentTool,
+          color: colorRef.current,
+          size: sizeRef.current * dpr,
+          symmetry: symmetryRef.current,
+          rainbowHue: rainbowHueRef.current,
+        }
       );
-      if (fillDone) {
-        pushHistorySnapshot();
-      }
-      return;
-    }
+      return true;
+    },
+    [stampActiveSticker, pushHistorySnapshot]
+  );
 
-    e.currentTarget.setPointerCapture(e.pointerId);
-    activePointerIdRef.current = e.pointerId;
-    isDrawingRef.current = true;
-    lastPointRef.current = pt;
+  const moveDrawAt = useCallback(
+    (clientX: number, clientY: number, pressure = 0.78) => {
+      if (!isDrawingRef.current) return;
+      const canvas = paintCanvasRef.current;
+      if (!canvas) return;
+      const ctx = canvas.getContext('2d');
+      if (!ctx || !lastPointRef.current) return;
 
-    soundEngine.startStroke(currentTool);
+      const rect = canvas.getBoundingClientRect();
+      const scaleX = canvas.width / Math.max(1, rect.width);
+      const scaleY = canvas.height / Math.max(1, rect.height);
+      const pt: DrawPoint = {
+        x: (clientX - rect.left) * scaleX,
+        y: (clientY - rect.top) * scaleY,
+        pressure,
+      };
+      const prev = lastPointRef.current;
+      const speed = Math.hypot(pt.x - prev.x, pt.y - prev.y);
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
 
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    rainbowHueRef.current = drawBrushSegment(
-      ctx,
-      pt,
-      {x: pt.x + 0.1, y: pt.y + 0.1, pressure: pt.pressure},
-      canvas.width,
-      canvas.height,
-      {
-        tool: currentTool,
-        color: colorRef.current,
-        size: sizeRef.current * dpr,
-        symmetry: symmetryRef.current,
-        rainbowHue: rainbowHueRef.current,
-      }
-    );
-  };
+      rainbowHueRef.current = drawBrushSegment(
+        ctx,
+        prev,
+        pt,
+        canvas.width,
+        canvas.height,
+        {
+          tool: toolRef.current,
+          color: colorRef.current,
+          size: sizeRef.current * dpr,
+          symmetry: symmetryRef.current,
+          rainbowHue: rainbowHueRef.current,
+        }
+      );
 
-  const handleCanvasPointerMove = (
-    e: React.PointerEvent<HTMLCanvasElement>
-  ) => {
-    if (!isDrawingRef.current || e.pointerId !== activePointerIdRef.current) {
-      return;
-    }
-    const canvas = paintCanvasRef.current;
-    if (!canvas) return;
-    const ctx = canvas.getContext('2d');
-    if (!ctx || !lastPointRef.current) return;
+      soundEngine.updateStroke(toolRef.current, speed);
+      lastPointRef.current = pt;
+    },
+    []
+  );
 
-    const pt = getCanvasPoint(e);
-    const prev = lastPointRef.current;
-    const speed = Math.hypot(pt.x - prev.x, pt.y - prev.y);
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-
-    rainbowHueRef.current = drawBrushSegment(
-      ctx,
-      prev,
-      pt,
-      canvas.width,
-      canvas.height,
-      {
-        tool: toolRef.current,
-        color: colorRef.current,
-        size: sizeRef.current * dpr,
-        symmetry: symmetryRef.current,
-        rainbowHue: rainbowHueRef.current,
-      }
-    );
-
-    soundEngine.updateStroke(toolRef.current, speed);
-    lastPointRef.current = pt;
-  };
-
-  const handleCanvasPointerUp = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    if (e.pointerId !== activePointerIdRef.current) return;
+  const endDraw = useCallback(() => {
     if (!isDrawingRef.current) return;
     isDrawingRef.current = false;
     activePointerIdRef.current = null;
     lastPointRef.current = null;
     soundEngine.stopStroke();
     pushHistorySnapshot();
-  };
+  }, [pushHistorySnapshot]);
+
+  // Attach native non-passive Touch/Mouse listeners when PointerEvent isn't available (iPadOS 12.5.8!),
+  // or PointerEvent listeners on iOS 13+ / modern desktops for Apple Pencil pressure support.
+  useEffect(() => {
+    const canvas = paintCanvasRef.current;
+    if (!canvas) return;
+
+    const hasPointer = typeof window !== 'undefined' && 'PointerEvent' in window;
+
+    if (hasPointer) {
+      const onPointerDown = (e: PointerEvent) => {
+        if (isDrawingRef.current) return;
+        e.preventDefault();
+        activePointerIdRef.current = e.pointerId;
+        if (typeof canvas.setPointerCapture === 'function') {
+          try {
+            canvas.setPointerCapture(e.pointerId);
+          } catch {
+            // ignore
+          }
+        }
+        const p = e.pointerType === 'pen' && e.pressure > 0 ? e.pressure : 0.78;
+        startDrawAt(e.clientX, e.clientY, p);
+      };
+      const onPointerMove = (e: PointerEvent) => {
+        if (!isDrawingRef.current || e.pointerId !== activePointerIdRef.current) {
+          return;
+        }
+        e.preventDefault();
+        const p = e.pointerType === 'pen' && e.pressure > 0 ? e.pressure : 0.78;
+        moveDrawAt(e.clientX, e.clientY, p);
+      };
+      const onPointerUp = (e: PointerEvent) => {
+        if (e.pointerId !== activePointerIdRef.current) return;
+        endDraw();
+      };
+
+      canvas.addEventListener('pointerdown', onPointerDown, {passive: false});
+      canvas.addEventListener('pointermove', onPointerMove, {passive: false});
+      canvas.addEventListener('pointerup', onPointerUp);
+      canvas.addEventListener('pointercancel', onPointerUp);
+      canvas.addEventListener('pointerleave', onPointerUp);
+
+      return () => {
+        canvas.removeEventListener('pointerdown', onPointerDown);
+        canvas.removeEventListener('pointermove', onPointerMove);
+        canvas.removeEventListener('pointerup', onPointerUp);
+        canvas.removeEventListener('pointercancel', onPointerUp);
+        canvas.removeEventListener('pointerleave', onPointerUp);
+      };
+    }
+
+    // Legacy iPadOS 12.5.8 fallback (Safari 12.1 has NO PointerEvent!)
+    let activeTouchId: number | null = null;
+    const onTouchStart = (e: TouchEvent) => {
+      if (e.touches.length === 0 || isDrawingRef.current) return;
+      e.preventDefault();
+      const t = e.touches[0];
+      activeTouchId = t.identifier;
+      const force =
+        typeof (t as Touch & {force?: number}).force === 'number' &&
+        (t as Touch & {force?: number}).force! > 0
+          ? (t as Touch & {force?: number}).force!
+          : 0.78;
+      startDrawAt(t.clientX, t.clientY, force);
+    };
+    const onTouchMove = (e: TouchEvent) => {
+      if (!isDrawingRef.current || activeTouchId === null) return;
+      e.preventDefault();
+      for (let i = 0; i < e.touches.length; i++) {
+        const t = e.touches[i];
+        if (t.identifier === activeTouchId) {
+          const force =
+            typeof (t as Touch & {force?: number}).force === 'number' &&
+            (t as Touch & {force?: number}).force! > 0
+              ? (t as Touch & {force?: number}).force!
+              : 0.78;
+          moveDrawAt(t.clientX, t.clientY, force);
+          break;
+        }
+      }
+    };
+    const onTouchEnd = (e: TouchEvent) => {
+      if (activeTouchId === null) return;
+      let stillActive = false;
+      for (let i = 0; i < e.touches.length; i++) {
+        if (e.touches[i].identifier === activeTouchId) {
+          stillActive = true;
+          break;
+        }
+      }
+      if (!stillActive) {
+        activeTouchId = null;
+        endDraw();
+      }
+    };
+
+    const onMouseDown = (e: MouseEvent) => {
+      if (e.button !== 0 || isDrawingRef.current) return;
+      startDrawAt(e.clientX, e.clientY, 0.78);
+    };
+    const onMouseMove = (e: MouseEvent) => {
+      if (!isDrawingRef.current) return;
+      moveDrawAt(e.clientX, e.clientY, 0.78);
+    };
+    const onMouseUp = () => {
+      endDraw();
+    };
+
+    canvas.addEventListener('touchstart', onTouchStart, {passive: false});
+    canvas.addEventListener('touchmove', onTouchMove, {passive: false});
+    canvas.addEventListener('touchend', onTouchEnd);
+    canvas.addEventListener('touchcancel', onTouchEnd);
+    canvas.addEventListener('mousedown', onMouseDown);
+    window.addEventListener('mousemove', onMouseMove);
+    window.addEventListener('mouseup', onMouseUp);
+
+    return () => {
+      canvas.removeEventListener('touchstart', onTouchStart);
+      canvas.removeEventListener('touchmove', onTouchMove);
+      canvas.removeEventListener('touchend', onTouchEnd);
+      canvas.removeEventListener('touchcancel', onTouchEnd);
+      canvas.removeEventListener('mousedown', onMouseDown);
+      window.removeEventListener('mousemove', onMouseMove);
+      window.removeEventListener('mouseup', onMouseUp);
+    };
+  }, [startDrawAt, moveDrawAt, endDraw]);
 
   const handleUndo = () => {
     if (activeSticker) {
@@ -509,7 +673,7 @@ export default function App() {
     const paint = paintCanvasRef.current;
     if (paint) {
       const ctx = paint.getContext('2d');
-      ctx?.clearRect(0, 0, paint.width, paint.height);
+      if (ctx) ctx.clearRect(0, 0, paint.width, paint.height);
     }
     soundEngine.playClear();
     pushHistorySnapshot();
@@ -564,7 +728,6 @@ export default function App() {
     setStickerDrawerOpen(false);
   };
 
-  // Build crisp clean + framed Polaroid PNGs for Camera Roll export
   const buildExportImages = useCallback(
     async (
       name: string
@@ -579,11 +742,9 @@ export default function App() {
       cleanCanvas.height = h;
       const cctx = cleanCanvas.getContext('2d')!;
 
-      // Layer 1: Tactile paper background
       cctx.drawImage(paper, 0, 0);
-      // Layer 2: Kids paint strokes & stamped stickers
       cctx.drawImage(paint, 0, 0);
-      // Layer 3: Coloring page outline guide (if active)
+
       if (activeColoringPage.id !== 'none') {
         try {
           const lineUrl = getColoringPageSvgUrl(
@@ -596,7 +757,6 @@ export default function App() {
             cctx.globalCompositeOperation = 'multiply';
           }
           cctx.globalAlpha = activePaper.isDark ? 0.85 : 0.92;
-          // Fit contain inside artwork
           const scale = Math.min((w * 0.94) / 800, (h * 0.94) / 600);
           const dw = 800 * scale;
           const dh = 600 * scale;
@@ -620,14 +780,12 @@ export default function App() {
       fctx.fillStyle = '#FFFDF7';
       fctx.fillRect(0, 0, framedCanvas.width, framedCanvas.height);
 
-      // Subtle inner hairline frame
       fctx.strokeStyle = '#E5DCCB';
       fctx.lineWidth = Math.max(2, Math.round(w * 0.002));
       fctx.strokeRect(pad - 2, pad - 2, w + 4, h + 4);
 
       fctx.drawImage(cleanCanvas, pad, pad);
 
-      // Caption text on bottom mat
       const dateStr = new Date().toLocaleDateString(undefined, {
         month: 'long',
         day: 'numeric',
@@ -650,7 +808,6 @@ export default function App() {
 
       const framedUrl = framedCanvas.toDataURL('image/png');
 
-      // Lightweight thumbnail for Fridge Gallery
       const thumbCanvas = document.createElement('canvas');
       const tw = 360;
       const th = Math.round((h / Math.max(1, w)) * tw);
@@ -665,7 +822,6 @@ export default function App() {
     [activeColoringPage, activePaper]
   );
 
-  // Re-generate framed preview when artist name changes while modal is open
   useEffect(() => {
     if (!saveModalOpen) return;
     const t = setTimeout(() => {
@@ -685,7 +841,6 @@ export default function App() {
       await stampActiveSticker(false);
     }
 
-    // Camera shutter flash + victory sound + confetti shower
     setFlashing(true);
     setTimeout(() => setFlashing(false), 320);
     soundEngine.playCameraShutter();
@@ -696,7 +851,6 @@ export default function App() {
     setSavedFramedUrl(framedUrl);
     setSaveModalOpen(true);
 
-    // Save automatically to the local Fridge Gallery
     const newItem: SavedArtwork = {
       id: `art-${Date.now()}`,
       createdAt: Date.now(),
@@ -746,11 +900,11 @@ export default function App() {
   };
 
   return (
-    <div className="art-table-surface h-dvh w-screen flex flex-col overflow-hidden select-none">
+    <div className="app-root art-table-surface select-none">
       {/* Camera flash overlay on save */}
       {flashing && (
         <div
-          className="fixed inset-0 z-[95] bg-white pointer-events-none"
+          className="fixed-full z-[95] bg-white pointer-events-none"
           style={{animation: 'cameraFlash 320ms ease-out forwards'}}
         />
       )}
@@ -763,13 +917,13 @@ export default function App() {
       />
 
       {/* TOP STUDIO BAR */}
-      <header className="shrink-0 h-16 px-3 sm:px-4 flex items-center justify-between gap-2 z-30">
+      <header className="shrink-0 h-16 px-3 sm:px-4 flex items-center justify-between z-30">
         {/* Brand */}
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex items-center h-space-2 shrink-0 mr-2">
           <img
             src="./icon.svg"
             alt=""
-            className="w-9 h-9 rounded-xl shadow-xs"
+            className="w-9 h-9 rounded-xl shadow-sm"
             draggable={false}
           />
           <span className="hidden md:inline font-display font-bold text-xl tracking-tight text-[#3C352E] whitespace-nowrap">
@@ -778,7 +932,7 @@ export default function App() {
         </div>
 
         {/* Center creative actions */}
-        <div className="flex items-center gap-1.5 sm:gap-2 bg-[#FFFDF8]/92 border border-[#E5DEC9] rounded-2xl p-1 shadow-xs overflow-x-auto no-scrollbar">
+        <div className="flex items-center h-space-1-5 bg-[#FFFDF8] border border-[#E5DEC9] rounded-2xl p-1 shadow-sm overflow-x-auto no-scrollbar mr-2">
           <button
             onClick={handleUndo}
             disabled={!canUndo && !activeSticker}
@@ -805,10 +959,10 @@ export default function App() {
             onClick={handleCycleSymmetry}
             aria-label={`Mirror mode: ${symmetry}`}
             title="Mirror magic"
-            className={`tactile-btn min-h-[44px] px-2.5 sm:px-3 rounded-xl flex items-center gap-1.5 font-display font-semibold text-sm cursor-pointer whitespace-nowrap shrink-0 ${
+            className={`tactile-btn min-h-[44px] px-2.5 sm:px-3 rounded-xl flex items-center h-space-1-5 font-display font-semibold text-sm cursor-pointer whitespace-nowrap shrink-0 ${
               symmetry === 'off'
                 ? 'text-[#574D42] hover:bg-[#F3EFE6]'
-                : 'bg-[#8B5CF6] text-white shadow-xs'
+                : 'bg-[#8B5CF6] text-white shadow-sm'
             }`}
           >
             {symmetry === 'quad' ? (
@@ -836,9 +990,9 @@ export default function App() {
               setStickerDrawerOpen((v) => !v);
             }}
             aria-label="Open stickers"
-            className={`tactile-btn min-h-[44px] px-2.5 sm:px-3.5 rounded-xl flex items-center gap-1.5 font-display font-semibold text-sm cursor-pointer whitespace-nowrap shrink-0 ${
+            className={`tactile-btn min-h-[44px] px-2.5 sm:px-3.5 rounded-xl flex items-center h-space-1-5 font-display font-semibold text-sm cursor-pointer whitespace-nowrap shrink-0 ${
               stickerDrawerOpen
-                ? 'bg-[#FF8A34] text-white shadow-xs'
+                ? 'bg-[#FF8A34] text-white shadow-sm'
                 : 'bg-[#FFF3E3] text-[#C25A10] hover:bg-[#FFE6C7]'
             }`}
           >
@@ -855,9 +1009,9 @@ export default function App() {
               setPaperDrawerOpen((v) => !v);
             }}
             aria-label="Papers and coloring pages"
-            className={`tactile-btn min-h-[44px] px-2.5 sm:px-3.5 rounded-xl flex items-center gap-1.5 font-display font-semibold text-sm cursor-pointer whitespace-nowrap shrink-0 ${
+            className={`tactile-btn min-h-[44px] px-2.5 sm:px-3.5 rounded-xl flex items-center h-space-1-5 font-display font-semibold text-sm cursor-pointer whitespace-nowrap shrink-0 ${
               paperDrawerOpen
-                ? 'bg-[#3B82F6] text-white shadow-xs'
+                ? 'bg-[#3B82F6] text-white shadow-sm'
                 : 'bg-[#EFF6FF] text-[#1D4ED8] hover:bg-[#DBEAFE]'
             }`}
           >
@@ -883,7 +1037,7 @@ export default function App() {
         </div>
 
         {/* Right actions: Sound, Gallery, Save to Camera Roll */}
-        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+        <div className="flex items-center h-space-2 shrink-0">
           <button
             onClick={() => {
               soundEngine.unlock();
@@ -918,7 +1072,7 @@ export default function App() {
             }}
             aria-label="My Art Gallery"
             title="My Art Gallery"
-            className="tactile-btn min-w-[44px] min-h-[44px] px-2.5 rounded-2xl bg-[#FFFDF8] border border-[#E5DEC9] hover:bg-[#F5EFE2] text-[#3C352E] flex items-center justify-center gap-1.5 cursor-pointer"
+            className="tactile-btn min-w-[44px] min-h-[44px] px-2.5 rounded-2xl bg-[#FFFDF8] border border-[#E5DEC9] hover:bg-[#F5EFE2] text-[#3C352E] flex items-center justify-center h-space-1-5 cursor-pointer"
           >
             <Images className="w-5 h-5" />
             {artworks.length > 0 && (
@@ -931,7 +1085,7 @@ export default function App() {
           <button
             onClick={handleOpenSave}
             aria-label="Save to camera roll"
-            className="tactile-btn min-h-[46px] px-3.5 sm:px-5 rounded-2xl bg-[#2BB673] hover:bg-[#239E62] text-white font-display font-semibold text-sm sm:text-base flex items-center gap-2 shadow-sm cursor-pointer whitespace-nowrap shrink-0"
+            className="tactile-btn min-h-[46px] px-3.5 sm:px-5 rounded-2xl bg-[#2BB673] hover:bg-[#239E62] text-white font-display font-semibold text-sm sm:text-base flex items-center h-space-2 shadow-sm cursor-pointer whitespace-nowrap shrink-0"
           >
             <Camera className="w-5 h-5" />
             <span className="hidden sm:inline">Save</span>
@@ -940,13 +1094,13 @@ export default function App() {
       </header>
 
       {/* MIDDLE WORKSPACE: Left Crayon Caddy + Large Drawing Sheet */}
-      <main className="flex-1 min-h-0 flex flex-col sm:flex-row items-stretch gap-2.5 sm:gap-3 px-2.5 sm:px-4 pb-2">
-        {/* LEFT TOOL CADDY (vertical on tablet/desktop, compact strip on phones) */}
+      <main className="workspace-row flex-1 min-h-0 px-2.5 sm:px-4 pb-2">
+        {/* LEFT TOOL CADDY */}
         <aside
           aria-label="Drawing tools"
-          className="shrink-0 sm:w-[78px] bg-[#FFFDF8] border border-[#E5DEC9] rounded-3xl p-1.5 sm:p-2 shadow-xs flex sm:flex-col items-center justify-between gap-1.5 overflow-x-auto sm:overflow-y-auto no-scrollbar"
+          className="tool-caddy shrink-0 bg-[#FFFDF8] border border-[#E5DEC9] rounded-3xl p-1.5 sm:p-2 shadow-sm overflow-x-auto sm:overflow-y-auto no-scrollbar"
         >
-          <div className="flex sm:flex-col items-center gap-1 sm:gap-1.5">
+          <div className="tool-caddy-tools">
             {TOOL_LIST.map((t) => {
               const active = tool === t.id;
               return (
@@ -955,10 +1109,8 @@ export default function App() {
                   onClick={() => handleSelectTool(t.id)}
                   aria-label={t.label}
                   title={t.label}
-                  className={`tactile-btn w-[56px] sm:w-[60px] h-[52px] sm:h-[56px] rounded-2xl flex flex-col items-center justify-center shrink-0 cursor-pointer transition-colors ${
-                    active
-                      ? 'bg-[#FFF0D4] ring-2 ring-[#FF9B24] shadow-xs'
-                      : 'hover:bg-[#F5F0E5]'
+                  className={`tactile-btn w-[56px] sm:w-[60px] h-[52px] sm:h-[56px] rounded-2xl flex flex-col items-center justify-center shrink-0 cursor-pointer ${
+                    active ? 'tool-active' : 'hover:bg-[#F5F0E5]'
                   }`}
                 >
                   <ToolIcon tool={t.id} color={color} size={32} />
@@ -975,7 +1127,7 @@ export default function App() {
           </div>
 
           {/* 3 Big Visual Brush Size Dots */}
-          <div className="flex sm:flex-col items-center gap-1.5 pl-2 sm:pl-0 sm:pt-2 border-l sm:border-l-0 sm:border-t border-[#E8E0CF] shrink-0">
+          <div className="tool-caddy-sizes shrink-0">
             {(['small', 'medium', 'large'] as BrushSizeId[]).map((sid) => {
               const cfg = BRUSH_SIZES[sid];
               const active = sizeId === sid;
@@ -990,13 +1142,11 @@ export default function App() {
                   aria-label={`${cfg.label} brush size`}
                   title={`${cfg.label} size`}
                   className={`tactile-btn w-11 h-11 rounded-2xl flex items-center justify-center cursor-pointer ${
-                    active
-                      ? 'bg-[#EFF6FF] ring-2 ring-[#3B82F6]'
-                      : 'hover:bg-[#F3EFE6]'
+                    active ? 'size-active' : 'hover:bg-[#F3EFE6]'
                   }`}
                 >
                   <span
-                    className="rounded-full transition-transform"
+                    className="rounded-full"
                     style={{
                       width: `${cfg.dot}px`,
                       height: `${cfg.dot}px`,
@@ -1018,24 +1168,19 @@ export default function App() {
         <section className="flex-1 min-w-0 min-h-0 flex items-center justify-center">
           <div
             ref={stageRef}
-            className="paper-sheet-shadow relative w-full h-full rounded-[26px] overflow-hidden border border-[#E1D8C5] touch-none"
-            style={{backgroundColor: activePaper.bg}}
+            className="paper-sheet-shadow relative w-full h-full overflow-hidden border border-[#E1D8C5] touch-locked"
+            style={{backgroundColor: activePaper.bg, borderRadius: '26px'}}
           >
             {/* Layer 1: Tactile paper background */}
             <canvas
               ref={paperCanvasRef}
-              className="absolute inset-0 w-full h-full pointer-events-none"
+              className="fill-parent pointer-events-none"
             />
 
-            {/* Layer 2: Interactive paint layer */}
+            {/* Layer 2: Interactive paint layer (uses universal Pointer / Touch+Mouse listeners) */}
             <canvas
               ref={paintCanvasRef}
-              onPointerDown={handleCanvasPointerDown}
-              onPointerMove={handleCanvasPointerMove}
-              onPointerUp={handleCanvasPointerUp}
-              onPointerCancel={handleCanvasPointerUp}
-              onPointerLeave={handleCanvasPointerUp}
-              className="absolute inset-0 w-full h-full touch-none cursor-crosshair"
+              className="fill-parent touch-locked cursor-crosshair"
             />
 
             {/* Layer 3: Coloring page outline guide */}
@@ -1047,23 +1192,42 @@ export default function App() {
                 )}
                 alt=""
                 draggable={false}
-                className={`absolute inset-0 w-full h-full object-contain p-[3%] pointer-events-none select-none ${
-                  activePaper.isDark ? 'opacity-85' : 'mix-blend-multiply opacity-90'
-                }`}
+                className="fill-parent object-contain pointer-events-none select-none"
+                style={{
+                  padding: '3%',
+                  mixBlendMode: activePaper.isDark ? 'normal' : 'multiply',
+                  opacity: activePaper.isDark ? 0.85 : 0.9,
+                }}
               />
             )}
 
-            {/* Subtle symmetry guide lines when mirror/magic mode is turned on */}
+            {/* Subtle symmetry guide lines */}
             {symmetry !== 'off' && (
-              <div className="absolute inset-0 pointer-events-none" aria-hidden="true">
+              <div className="fill-parent pointer-events-none" aria-hidden="true">
                 <div
-                  className="absolute top-0 bottom-0 left-1/2 -translate-x-1/2 border-l-2 border-dashed opacity-35"
-                  style={{borderColor: activePaper.isDark ? '#FFFFFF' : '#8B5CF6'}}
+                  className="border-l-2 border-dashed"
+                  style={{
+                    position: 'absolute',
+                    top: 0,
+                    bottom: 0,
+                    left: '50%',
+                    marginLeft: '-1px',
+                    opacity: 0.35,
+                    borderColor: activePaper.isDark ? '#FFFFFF' : '#8B5CF6',
+                  }}
                 />
                 {symmetry === 'quad' && (
                   <div
-                    className="absolute left-0 right-0 top-1/2 -translate-y-1/2 border-t-2 border-dashed opacity-35"
-                    style={{borderColor: activePaper.isDark ? '#FFFFFF' : '#8B5CF6'}}
+                    className="border-t-2 border-dashed"
+                    style={{
+                      position: 'absolute',
+                      left: 0,
+                      right: 0,
+                      top: '50%',
+                      marginTop: '-1px',
+                      opacity: 0.35,
+                      borderColor: activePaper.isDark ? '#FFFFFF' : '#8B5CF6',
+                    }}
                   />
                 )}
               </div>
@@ -1100,7 +1264,7 @@ export default function App() {
 
       {/* BOTTOM RAINBOW COLOR SWATCH TRAY */}
       <footer className="shrink-0 px-2.5 sm:px-4 pb-2.5 sm:pb-3 pt-0.5 flex items-center justify-center">
-        <div className="bg-[#FFFDF8] border border-[#E5DEC9] rounded-3xl px-2.5 py-2 shadow-xs flex items-center gap-1.5 sm:gap-2 overflow-x-auto no-scrollbar max-w-full">
+        <div className="bg-[#FFFDF8] border border-[#E5DEC9] rounded-3xl px-2.5 py-2 shadow-sm flex items-center h-space-2 overflow-x-auto no-scrollbar max-w-full">
           {PALETTE_COLORS.map((swatch, idx) => {
             const active =
               color.toLowerCase() === swatch.hex.toLowerCase() &&
@@ -1111,10 +1275,8 @@ export default function App() {
                 onClick={() => handleSelectColor(swatch.hex, idx)}
                 aria-label={`${swatch.label} color`}
                 title={swatch.label}
-                className={`tactile-btn shrink-0 w-10 h-10 sm:w-11 sm:h-11 rounded-full cursor-pointer transition-transform ${
-                  active
-                    ? 'scale-115 -translate-y-1 ring-3 ring-[#3C352E] ring-offset-2 ring-offset-[#FFFDF8] shadow-md'
-                    : 'hover:scale-105'
+                className={`tactile-btn shrink-0 w-10 h-10 sm:w-11 sm:h-11 rounded-full cursor-pointer ${
+                  active ? 'swatch-active' : ''
                 }`}
                 style={{
                   backgroundColor: swatch.hex,
@@ -1125,7 +1287,7 @@ export default function App() {
           })}
 
           {/* Custom Color Wheel Button */}
-          <div className="relative shrink-0 pl-1 border-l border-[#E8E0CF]">
+          <div className="relative shrink-0 pl-2 border-l border-[#E8E0CF]">
             <input
               ref={customColorInputRef}
               type="color"
@@ -1141,11 +1303,13 @@ export default function App() {
               onClick={() => {
                 soundEngine.unlock();
                 soundEngine.playTap();
-                customColorInputRef.current?.click();
+                if (customColorInputRef.current) {
+                  customColorInputRef.current.click();
+                }
               }}
               aria-label="More colors"
               title="More colors"
-              className="tactile-btn w-10 h-10 sm:w-11 sm:h-11 rounded-full flex items-center justify-center text-[#3C352E] cursor-pointer shadow-xs"
+              className="tactile-btn w-10 h-10 sm:w-11 sm:h-11 rounded-full flex items-center justify-center text-[#3C352E] cursor-pointer shadow-sm"
               style={{
                 background:
                   'conic-gradient(#F04E4E, #FFCC2E, #2BB673, #3B82F6, #8B5CF6, #F45BA0, #F04E4E)',

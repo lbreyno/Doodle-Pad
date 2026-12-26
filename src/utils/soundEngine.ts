@@ -40,7 +40,14 @@ class SoundEngine {
       this.createNoiseBuffer();
     }
     if (this.ctx.state === 'suspended') {
-      this.ctx.resume().catch(() => {});
+      try {
+        const res = this.ctx.resume();
+        if (res && typeof (res as Promise<void>).catch === 'function') {
+          (res as Promise<void>).catch(() => {});
+        }
+      } catch {
+        // ignore audio unlock errors
+      }
     }
   }
 

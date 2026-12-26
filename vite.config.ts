@@ -8,9 +8,66 @@ import {VitePWA} from 'vite-plugin-pwa';
 export default defineConfig(() => {
   return {
     base: './',
+    build: {
+      target: ['es2015', 'safari12'],
+      cssTarget: 'safari12',
+    },
     plugins: [
       react(),
       tailwindcss(),
+      // Unwraps CSS @layer blocks in the production bundle because iPadOS 12.5.8 (Safari 12.1)
+      // does not understand CSS Cascade Layers and ignores rules wrapped inside @layer { ... }.
+      {
+        name: 'unwrap-css-layers-for-safari12',
+        apply: 'build',
+        enforce: 'post',
+        generateBundle(_options, bundle) {
+          const unwrap = (css: string): string => {
+            let out = '';
+            let i = 0;
+            while (i < css.length) {
+              const idx = css.indexOf('@layer ', i);
+              if (idx === -1) {
+                out += css.slice(i);
+                break;
+              }
+              out += css.slice(i, idx);
+              const semi = css.indexOf(';', idx);
+              const brace = css.indexOf('{', idx);
+              if (brace === -1 || (semi !== -1 && semi < brace)) {
+                // Skip statement form: @layer components;
+                i = semi === -1 ? css.length : semi + 1;
+                continue;
+              }
+              // Walk matching braces to unwrap block contents
+              let depth = 0;
+              let j = brace;
+              while (j < css.length) {
+                if (css[j] === '{') depth++;
+                else if (css[j] === '}') {
+                  depth--;
+                  if (depth === 0) break;
+                }
+                j++;
+              }
+              out += unwrap(css.slice(brace + 1, j));
+              i = j + 1;
+            }
+            return out;
+          };
+
+          for (const fileName of Object.keys(bundle)) {
+            const chunk = bundle[fileName];
+            if (chunk.type === 'asset' && fileName.endsWith('.css')) {
+              const src =
+                typeof chunk.source === 'string'
+                  ? chunk.source
+                  : new TextDecoder().decode(chunk.source);
+              chunk.source = unwrap(src);
+            }
+          }
+        },
+      },
       VitePWA({
         registerType: 'autoUpdate',
         includeAssets: ['icon.svg', 'apple-touch-icon.png'],

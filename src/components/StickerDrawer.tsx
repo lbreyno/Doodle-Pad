@@ -29,7 +29,7 @@ export const StickerDrawer: React.FC<StickerDrawerProps> = ({
 
   return (
     <div
-      className="fixed inset-x-0 bottom-0 z-40 flex justify-center px-3 pb-3 pointer-events-none"
+      className="fixed-bottom-sheet z-40 flex justify-center px-3 pb-3 pointer-events-none"
       role="dialog"
       aria-label="Sticker Gallery"
     >
@@ -37,15 +37,15 @@ export const StickerDrawer: React.FC<StickerDrawerProps> = ({
         className="pointer-events-auto w-full max-w-4xl rounded-3xl bg-[#FFFDF8] border border-[#E6DEC8] shadow-2xl p-4"
         style={{animation: 'drawerSlideUp 180ms cubic-bezier(0.16, 1, 0.3, 1)'}}
       >
-        <div className="flex items-center justify-between gap-3 mb-3">
-          <div className="flex items-center gap-2 overflow-x-auto no-scrollbar py-0.5">
+        <div className="flex items-center justify-between mb-3">
+          <div className="flex items-center h-space-2 overflow-x-auto no-scrollbar py-0.5 mr-2">
             {STICKER_CATEGORIES.map((cat) => {
               const active = category === cat.id;
               return (
                 <button
                   key={cat.id}
                   onClick={() => setCategory(cat.id)}
-                  className={`tactile-btn flex items-center gap-2 min-h-[46px] px-4 rounded-2xl font-display font-semibold text-base whitespace-nowrap shrink-0 cursor-pointer ${
+                  className={`tactile-btn flex items-center h-space-2 min-h-[46px] px-4 rounded-2xl font-display font-semibold text-base whitespace-nowrap shrink-0 cursor-pointer ${
                     active
                       ? 'text-white shadow-sm'
                       : 'bg-[#F3EFE6] text-[#574D42] hover:bg-[#E9E2D4]'
@@ -68,19 +68,23 @@ export const StickerDrawer: React.FC<StickerDrawerProps> = ({
           </button>
         </div>
 
-        <div className="grid grid-cols-4 sm:grid-cols-6 md:grid-cols-8 gap-2.5 max-h-[34dvh] overflow-y-auto no-scrollbar pb-1">
+        <div
+          className="sticker-grid overflow-y-auto no-scrollbar pb-1"
+          style={{maxHeight: '34vh'}}
+        >
           {filtered.map((sticker) => (
             <button
               key={sticker.id}
               onClick={() => onSelectSticker(sticker)}
               aria-label={`Add ${sticker.label} sticker`}
-              className="tactile-btn group aspect-square rounded-2xl bg-[#F8F4EB] hover:bg-[#FFF3DC] active:scale-90 flex flex-col items-center justify-center p-2 cursor-pointer border border-transparent hover:border-[#F0D7A6]"
+              className="tactile-btn group rounded-2xl bg-[#F8F4EB] hover:bg-[#FFF3DC] flex flex-col items-center justify-center p-2 cursor-pointer border border-transparent hover:border-[#F0D7A6]"
+              style={{height: '86px'}}
             >
               <img
                 src={getStickerDataUrl(sticker)}
                 alt={sticker.label}
                 draggable={false}
-                className="w-full h-full object-contain group-hover:scale-110 transition-transform duration-150"
+                className="sticker-shadow w-full h-full object-contain"
               />
             </button>
           ))}

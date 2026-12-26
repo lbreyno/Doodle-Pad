@@ -16,7 +16,8 @@ export const ConfirmClearModal: React.FC<ConfirmClearModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#2C251F]/50 backdrop-blur-xs p-4"
+      className="fixed-full z-50 flex items-center justify-center p-4"
+      style={{backgroundColor: 'rgba(44, 37, 31, 0.55)'}}
       role="dialog"
       aria-label="Start a new page?"
       onClick={onCancel}
@@ -36,17 +37,17 @@ export const ConfirmClearModal: React.FC<ConfirmClearModalProps> = ({
           This will clear the page so you can draw something new!
         </p>
 
-        <div className="flex flex-col gap-2.5">
+        <div className="flex flex-col v-space-2-5">
           <button
             onClick={onCancel}
-            className="tactile-btn min-h-[54px] w-full rounded-2xl bg-[#2BB673] hover:bg-[#239F63] text-white font-display font-semibold text-lg flex items-center justify-center gap-2 shadow-sm cursor-pointer"
+            className="tactile-btn min-h-[54px] w-full rounded-2xl bg-[#2BB673] hover:bg-[#239F63] text-white font-display font-semibold text-lg flex items-center justify-center h-space-2 shadow-sm cursor-pointer"
           >
             <X className="w-5 h-5" />
             <span>Keep Drawing!</span>
           </button>
           <button
             onClick={onConfirm}
-            className="tactile-btn min-h-[50px] w-full rounded-2xl bg-[#FEE2E2] hover:bg-[#FECACA] text-[#DC2626] font-display font-semibold text-base flex items-center justify-center gap-2 cursor-pointer"
+            className="tactile-btn min-h-[50px] w-full rounded-2xl bg-[#FEE2E2] hover:bg-[#FECACA] text-[#DC2626] font-display font-semibold text-base flex items-center justify-center h-space-2 cursor-pointer"
           >
             <Trash2 className="w-4 h-4" />
             <span>Yes, New Page</span>

@@ -217,5 +217,5 @@ export function getColoringPageSvgUrl(
   color: string
 ): string {
   const raw = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${page.viewBox}" style="color:${color}">${page.svg}</svg>`;
-  return `data:image/svg+xml;utf8,${encodeURIComponent(raw)}`;
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(raw)}`;
 }

@@ -24,7 +24,7 @@ export const PaperDrawer: React.FC<PaperDrawerProps> = ({
 
   return (
     <div
-      className="fixed inset-x-0 bottom-0 z-40 flex justify-center px-3 pb-3 pointer-events-none"
+      className="fixed-bottom-sheet z-40 flex justify-center px-3 pb-3 pointer-events-none"
       role="dialog"
       aria-label="Papers and Coloring Pages"
     >
@@ -32,7 +32,7 @@ export const PaperDrawer: React.FC<PaperDrawerProps> = ({
         className="pointer-events-auto w-full max-w-4xl rounded-3xl bg-[#FFFDF8] border border-[#E6DEC8] shadow-2xl p-4"
         style={{animation: 'drawerSlideUp 180ms cubic-bezier(0.16, 1, 0.3, 1)'}}
       >
-        <div className="flex items-center justify-between gap-3 mb-3">
+        <div className="flex items-center justify-between mb-3">
           <h2 className="font-display font-semibold text-xl text-[#3C352E]">
             Paper &amp; Coloring Pages
           </h2>
@@ -50,7 +50,7 @@ export const PaperDrawer: React.FC<PaperDrawerProps> = ({
           <div className="text-xs font-bold text-[#7A6F62] mb-2">
             Choose paper
           </div>
-          <div className="grid grid-cols-3 sm:grid-cols-6 gap-2.5">
+          <div className="paper-grid">
             {PAPER_OPTIONS.map((p) => {
               const active = p.id === paperId;
               return (
@@ -69,7 +69,10 @@ export const PaperDrawer: React.FC<PaperDrawerProps> = ({
                 >
                   <span>{p.label}</span>
                   {active && (
-                    <span className="absolute -top-1.5 -right-1.5 w-6 h-6 rounded-full bg-[#3B82F6] text-white flex items-center justify-center shadow">
+                    <span
+                      className="w-6 h-6 rounded-full bg-[#3B82F6] text-white flex items-center justify-center shadow"
+                      style={{position: 'absolute', top: '-6px', right: '-6px'}}
+                    >
                       <Check className="w-3.5 h-3.5" strokeWidth={3} />
                     </span>
                   )}
@@ -84,18 +87,19 @@ export const PaperDrawer: React.FC<PaperDrawerProps> = ({
           <div className="text-xs font-bold text-[#7A6F62] mb-2">
             Coloring pages
           </div>
-          <div className="grid grid-cols-4 sm:grid-cols-7 gap-2.5">
+          <div className="coloring-grid">
             {COLORING_PAGES.map((page) => {
               const active = page.id === coloringPageId;
               return (
                 <button
                   key={page.id}
                   onClick={() => onSelectColoringPage(page.id)}
-                  className={`tactile-btn relative aspect-[4/3] rounded-2xl flex flex-col items-center justify-center p-1.5 cursor-pointer border-2 ${
+                  className={`tactile-btn relative rounded-2xl flex flex-col items-center justify-center p-1.5 cursor-pointer border-2 ${
                     active
                       ? 'border-[#3B82F6] bg-[#EFF6FF]'
                       : 'border-[#E5DEC9] bg-[#FFFFFF] hover:bg-[#FAF6EC]'
                   }`}
+                  style={{height: '82px'}}
                 >
                   {page.id === 'none' ? (
                     <span className="font-display text-sm font-medium text-[#7A6F62]">
@@ -106,10 +110,11 @@ export const PaperDrawer: React.FC<PaperDrawerProps> = ({
                       <img
                         src={getColoringPageSvgUrl(page, '#3C352E')}
                         alt={page.label}
-                        className="w-full h-full object-contain"
+                        className="w-full object-contain"
+                        style={{height: '52px'}}
                         draggable={false}
                       />
-                      <span className="text-[11px] font-bold text-[#574D42] leading-none mt-0.5">
+                      <span className="text-[11px] font-bold text-[#574D42] leading-none mt-1">
                         {page.label}
                       </span>
                     </>

@@ -115,7 +115,7 @@ export const ConfettiBurst: React.FC<ConfettiBurstProps> = ({
   return (
     <canvas
       ref={canvasRef}
-      className="pointer-events-none fixed inset-0 z-[100]"
+      className="pointer-events-none fixed-full z-[100]"
       aria-hidden="true"
     />
   );

@@ -483,30 +483,18 @@ export function getStickerById(id: string): StickerDef | undefined {
   return STICKERS.find((s) => s.id === id);
 }
 
-// Build a self-contained SVG data URI with a white die-cut sticker border
+// Build a self-contained SVG data URI that renders fast and crisply on all iPads (including iOS 12.5.8)
 export function getStickerSvgString(def: StickerDef, withDieCutBorder = true): string {
   if (!withDieCutBorder) {
     return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">${def.svg}</svg>`;
   }
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-10 -10 120 120">
-    <defs>
-      <filter id="diecut" x="-20%" y="-20%" width="140%" height="140%">
-        <feMorphology in="SourceAlpha" operator="dilate" radius="4.5" result="dilated"/>
-        <feFlood flood-color="#FFFFFF" result="white"/>
-        <feComposite in="white" in2="dilated" operator="in" result="outline"/>
-        <feDropShadow dx="0" dy="2" stdDeviation="2.5" flood-color="#3C352E" flood-opacity="0.22" in="outline" result="shadow"/>
-        <feMerge>
-          <feMergeNode in="shadow"/>
-          <feMergeNode in="outline"/>
-          <feMergeNode in="SourceGraphic"/>
-        </feMerge>
-      </filter>
-    </defs>
-    <g filter="url(#diecut)">${def.svg}</g>
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-8 -8 116 116">
+    <circle cx="50" cy="50" r="53" fill="#FFFFFF" opacity="0.96"/>
+    ${def.svg}
   </svg>`;
 }
 
 export function getStickerDataUrl(def: StickerDef): string {
   const svg = getStickerSvgString(def, true);
-  return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
 }
