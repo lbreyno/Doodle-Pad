@@ -1,0 +1,6 @@
+{
+  "name": "Doodle Table",
+  "description": "A playful iPad drawing studio for kindergarten kids with textured crayons, sound effects, stickers, coloring pages, symmetry magic, and camera roll saving.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

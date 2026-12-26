@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="112" fill="#FFF7E8"/>
+  <rect x="44" y="44" width="424" height="424" rx="88" fill="#FAF0DA"/>
+  <!-- Playful rainbow arc -->
+  <path d="M126 300 A130 130 0 0 1 386 300" fill="none" stroke="#FF5B5B" stroke-width="28" stroke-linecap="round"/>
+  <path d="M158 300 A98 98 0 0 1 354 300" fill="none" stroke="#FFC636" stroke-width="28" stroke-linecap="round"/>
+  <path d="M190 300 A66 66 0 0 1 322 300" fill="none" stroke="#36C275" stroke-width="28" stroke-linecap="round"/>
+  <path d="M222 300 A34 34 0 0 1 290 300" fill="none" stroke="#3B82F6" stroke-width="28" stroke-linecap="round"/>
+  <!-- Chunky tilted crayon -->
+  <g transform="translate(292 272) rotate(36)">
+    <rect x="-34" y="-128" width="68" height="196" rx="18" fill="#FF7A3D" stroke="#3C352E" stroke-width="14"/>
+    <path d="M-34 -102 L0 -174 L34 -102 Z" fill="#FF9E6B" stroke="#3C352E" stroke-width="14" stroke-linejoin="round"/>
+    <rect x="-34" y="-56" width="68" height="84" fill="#3C352E" opacity="0.16"/>
+    <rect x="-34" y="-22" width="68" height="22" fill="#FFFDF9"/>
+    <ellipse cx="0" cy="-166" rx="12" ry="8" fill="#FF5B5B"/>
+  </g>
+  <!-- Sparkle stars -->
+  <path d="M128 148 L138 172 L162 182 L138 192 L128 216 L118 192 L94 182 L118 172 Z" fill="#FFC636" stroke="#3C352E" stroke-width="8" stroke-linejoin="round"/>
+  <circle cx="386" cy="142" r="14" fill="#FF66B3" stroke="#3C352E" stroke-width="7"/>
+</svg>
