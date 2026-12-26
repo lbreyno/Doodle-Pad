@@ -2,6 +2,8 @@
 
 A playful, offline-ready iPad drawing studio designed for kindergarten-aged children (3–5 years old). Built with oversized touch targets, textured brushes, cheerful sound effects, die-cut stickers, coloring pages, and one-tap saving to the iPad Camera Roll.
 
+**Live app:** https://lbreyno.github.io/Doodle-Pad/
+
 > **Suggested GitHub description:** A playful, offline-ready iPad drawing studio for kindergarten kids with textured brushes, fun sound effects, stickers, coloring pages, mirror magic, and Camera Roll saving.
 
 ## Features
